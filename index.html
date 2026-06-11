@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Road Danger</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        /* =============================================
+           FONDO GENERAL
+           Cambia #0f0f1a por otro color
+           ej: #000000 (negro), #0a192f (azul marino)
+        ============================================= */
+        body {
+            background: #0f0f1a;
+            font-family: 'Courier New', monospace;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding-top: 20px;
+            min-height: 100vh;
+        }
+
+        #contenedor {
+            position: relative;
+            text-align: center;
+        }
+
+        /* =============================================
+           MARCADOR DE PUNTOS
+           color  → color del texto
+           font-size → tamaño del texto
+        ============================================= */
+        #puntuacion {
+            color: #f59e0b;       /* color del marcador */
+            font-size: 20px;
+            letter-spacing: 4px;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+        }
+
+        /* =============================================
+           PISTA / CARRETERA
+           background   → color del asfalto
+           border color → líneas laterales (dashed)
+           width/height → tamaño de la pista
+        ============================================= */
+        #pista {
+            position: relative;
+            width: 400px;
+            height: 600px;
+            background: #1c1c2e;      /* color del asfalto */
+            border-left: 10px dashed #f59e0b;   /* ← color borde izquierdo */
+            border-right: 10px dashed #f59e0b;  /* ← color borde derecho */
+            overflow: hidden;
+        }
+
+        /* =============================================
+           LÍNEAS DIVISORIAS DE CARRIL (animadas)
+           background → color de la línea central
+           width/height → grosor y largo del segmento
+        ============================================= */
+        .linea {
+            position: absolute;
+            width: 6px;
+            height: 50px;
+            background: #ffffff44; /* color línea central — semitransparente */
+            left: 197px;
+        }
+
+        /* =============================================
+           CARRO DEL JUGADOR
+           Para cambiar el color del carro busca
+           la función dibujarCarroJugador() en el JS
+        ============================================= */
+        #jugador {
+            position: absolute;
+            bottom: 20px;
+            left: 175px;
+            width: 50px;
+            height: 90px;
+        }
+
+        /* =============================================
+           CARROS ENEMIGOS
+           Para cambiar el color busca
+           la función dibujarCarroEnemigo() en el JS
+           y el array COLORES_ENEMIGOS
+        ============================================= */
+        .enemigo {
+            position: absolute;
+            width: 50px;
+            height: 90px;
+        }
+
+        /* =============================================
+           PANTALLA DE INICIO / FIN DE JUEGO
+           background → fondo semitransparente del overlay
+           color      → color del texto
+        ============================================= */
+        #pantalla-inicio {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.88);
+            color: #f0e6ff;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+            gap: 12px;
+        }
+        #pantalla-inicio h1 {
+            font-size: 28px;
+            color: #f59e0b;       /* ← color del título */
+            letter-spacing: 4px;
+        }
+        #pantalla-inicio p {
+            font-size: 13px;
+            color: #a78bfa;       /* ← color del texto de instrucciones */
+            letter-spacing: 2px;
+        }
+
+        /* =============================================
+           BOTÓN JUGAR / REINICIAR
+           background   → color de fondo del botón
+           color        → color del texto
+           border       → borde del botón
+        ============================================= */
+        button {
+            padding: 10px 28px;
+            font-size: 14px;
+            font-family: 'Courier New', monospace;
+            letter-spacing: 3px;
+            cursor: pointer;
+            background: transparent;
+            border: 2px solid #f59e0b; /* ← color borde botón */
+            color: #f59e0b;             /* ← color texto botón */
+            border-radius: 4px;
+            margin-top: 8px;
+            transition: background 0.2s, color 0.2s;
+        }
+        button:hover {
+            background: #f59e0b;  /* ← color hover botón */
+            color: #0f0f1a;
+        }
+
+        /* =============================================
+           PARTÍCULAS DE EXPLOSIÓN AL CHOCAR
+           Se crean dinámicamente en JS.
+           Para cambiar su color busca COLOR_PARTICULA en el JS.
+           Para cambiar el símbolo busca SIMBOLOS_EXPLOSION en el JS.
+        ============================================= */
+        .particula {
+            position: absolute;
+            font-size: 16px;
+            pointer-events: none;
+            animation: volar 0.55s ease-out forwards;
+            z-index: 20;
+        }
+        @keyframes volar {
+            0%   { opacity: 1; transform: translate(0,0) scale(1.2); }
+            100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.2); }
+        }
+
+        /* =============================================
+           ANIMACIÓN DE CHOQUE DEL JUGADOR
+           Duración y movimiento de la sacudida.
+           Para quitarla borra esta regla y
+           la línea jugador.classList.add('crash') en el JS.
+        ============================================= */
+        .crash { animation: colision 0.45s ease forwards; }
+        @keyframes colision {
+            0%   { transform: scale(1.3) rotate(-10deg); }
+            20%  { transform: scale(0.85) rotate(10deg); }
+            40%  { transform: scale(1.2) rotate(-6deg); }
+            65%  { transform: scale(0.92) rotate(5deg); }
+            100% { transform: scale(1) rotate(0deg); }
+        }
+
+    </style>
+</head>
+<body>
+
+<div id="contenedor">
+    <div id="puntuacion">puntos: 0</div>
+    <div id="pista">
+        <div id="pantalla-inicio">
+            <h1>ROAD DANGER</h1>
+            <p>← → o A / D para mover</p>
+            <button onclick="comenzarJuego()">[ JUGAR ]</button>
+        </div>
+        <div id="jugador"></div>
+    </div>
+</div>
+
+<script>
+
+    /* =============================================
+       CONFIGURACIÓN PRINCIPAL DEL JUEGO
+       Ajusta estos valores para cambiar la dificultad
+    ============================================= */
+    const CONFIG = {
+        velocidadInicial : 5,   /* velocidad de inicio */
+        incrementoVel    : 1,   /* cuánto sube la velocidad cada 5 puntos */
+        maxEnemigos      : 3,   /* máximo de carros enemigos en pantalla */
+        espacioMinimo    : 200, /* distancia mínima entre enemigos (px) */
+        movJugador       : 6,   /* píxeles que se mueve el jugador por frame */
+    };
+
+    /* =============================================
+       COLORES DE LOS CARROS ENEMIGOS
+       Agrega o quita colores a este array
+       para cambiar la variedad de enemigos
+    ============================================= */
+    const COLORES_ENEMIGOS = ['#3b82f6', '#a855f7', '#ec4899', '#14b8a6', '#f97316'];
+
+    /* =============================================
+       PARTÍCULAS DE EXPLOSIÓN
+       Cambia los símbolos o el color aquí
+    ============================================= */
+    const SIMBOLOS_EXPLOSION = ['✸', '★', '✸', '✦', '✸'];
+    const COLOR_PARTICULA     = '#fbbf24'; /* color amarillo/naranja */
+
+    /* ---- variables internas del juego ---- */
+    const pista          = document.getElementById('pista');
+    const jugadorEl      = document.getElementById('jugador');
+    const txtPuntuacion  = document.getElementById('puntuacion');
+    const pantallaInicio = document.getElementById('pantalla-inicio');
+
+    let juegoActivo, puntuacion, velocidad, posX, teclas, enemigos, lineas;
+
+    document.addEventListener('keydown', e => teclas[e.key] = true);
+    document.addEventListener('keyup',   e => teclas[e.key] = false);
+
+    /* =============================================
+       DIBUJO DEL CARRO DEL JUGADOR (SVG top-down)
+       Cambia los fill="#..." para personalizar:
+         #e74c3c → carrocería (rojo por defecto)
+         #bfdbfe → parabrisas
+         #111827 → ruedas
+    ============================================= */
+    function dibujarCarroJugador() {
+        jugadorEl.innerHTML = `
+        <svg viewBox="0 0 50 90" width="50" height="90" xmlns="http://www.w3.org/2000/svg">
+            <rect x="5"  y="4"  width="40" height="82" rx="7" fill="#e74c3c"/><!-- carrocería — cambia este color -->
+            <rect x="10" y="12" width="30" height="18" rx="3" fill="#bfdbfe" opacity="0.9"/><!-- parabrisas delantero -->
+            <rect x="10" y="60" width="30" height="14" rx="3" fill="#bfdbfe" opacity="0.6"/><!-- parabrisas trasero -->
+            <line x1="25" y1="5"  x2="25" y2="30" stroke="#00000033" stroke-width="2"/><!-- línea capó -->
+            <rect x="0"  y="10" width="8"  height="16" rx="2" fill="#111827"/><!-- rueda DI -->
+            <rect x="42" y="10" width="8"  height="16" rx="2" fill="#111827"/><!-- rueda DD -->
+            <rect x="0"  y="64" width="8"  height="16" rx="2" fill="#111827"/><!-- rueda TI -->
+            <rect x="42" y="64" width="8"  height="16" rx="2" fill="#111827"/><!-- rueda TD -->
+            <rect x="8"  y="4"  width="12" height="6"  rx="1" fill="#fef08a"/><!-- faro izq -->
+            <rect x="30" y="4"  width="12" height="6"  rx="1" fill="#fef08a"/><!-- faro der -->
+            <rect x="8"  y="80" width="12" height="5"  rx="1" fill="#fca5a5"/><!-- calavera izq -->
+            <rect x="30" y="80" width="12" height="5"  rx="1" fill="#fca5a5"/><!-- calavera der -->
+        </svg>`;
+    }
+
+    /* =============================================
+       DIBUJO DE UN CARRO ENEMIGO (SVG top-down)
+       El color se pasa desde COLORES_ENEMIGOS arriba.
+       Cambia los fill fijos para otras partes del carro.
+    ============================================= */
+    function dibujarCarroEnemigo(color) {
+        return `
+        <svg viewBox="0 0 50 90" width="50" height="90" xmlns="http://www.w3.org/2000/svg">
+            <rect x="5"  y="4"  width="40" height="82" rx="7" fill="${color}"/><!-- carrocería — viene de COLORES_ENEMIGOS -->
+            <rect x="10" y="12" width="30" height="18" rx="3" fill="#fef9c3" opacity="0.8"/><!-- parabrisas -->
+            <rect x="10" y="60" width="30" height="14" rx="3" fill="#fef9c3" opacity="0.5"/>
+            <line x1="25" y1="5"  x2="25" y2="30" stroke="#00000033" stroke-width="2"/>
+            <rect x="0"  y="10" width="8"  height="16" rx="2" fill="#111827"/>
+            <rect x="42" y="10" width="8"  height="16" rx="2" fill="#111827"/>
+            <rect x="0"  y="64" width="8"  height="16" rx="2" fill="#111827"/>
+            <rect x="42" y="64" width="8"  height="16" rx="2" fill="#111827"/>
+            <rect x="8"  y="4"  width="12" height="6"  rx="1" fill="#fef08a"/>
+            <rect x="30" y="4"  width="12" height="6"  rx="1" fill="#fef08a"/>
+            <rect x="8"  y="80" width="12" height="5"  rx="1" fill="#fca5a5"/>
+            <rect x="30" y="80" width="12" height="5"  rx="1" fill="#fca5a5"/>
+        </svg>`;
+    }
+
+    /* ---- funciones de la pista ---- */
+
+    function crearLineas() {
+        for (let i = 0; i < 6; i++) {
+            const l = document.createElement('div');
+            l.classList.add('linea');
+            l.y = i * 120;
+            l.style.top = l.y + 'px';
+            pista.appendChild(l);
+            lineas.push(l);
+        }
+    }
+
+    function crearEnemigo() {
+        const div = document.createElement('div');
+        div.classList.add('enemigo');
+        div.x = Math.floor(Math.random() * 330) + 10;
+        div.y = -100;
+        div.style.left = div.x + 'px';
+        div.style.top  = div.y + 'px';
+        const color = COLORES_ENEMIGOS[Math.floor(Math.random() * COLORES_ENEMIGOS.length)];
+        div.innerHTML = dibujarCarroEnemigo(color);
+        pista.appendChild(div);
+        enemigos.push(div);
+    }
+
+    function detectarColision(a, b) {
+        const rA = a.getBoundingClientRect();
+        const rB = b.getBoundingClientRect();
+        return !(rA.bottom < rB.top || rA.top > rB.bottom || rA.right < rB.left || rA.left > rB.right);
+    }
+
+    /* ---- explosión de partículas ---- */
+    function spawnParticulas() {
+        const rect = jugadorEl.getBoundingClientRect();
+        const pRect = pista.getBoundingClientRect();
+        SIMBOLOS_EXPLOSION.forEach((s, i) => {
+            const p = document.createElement('div');
+            p.className = 'particula';
+            p.textContent = s;
+            p.style.color = COLOR_PARTICULA;
+            p.style.left = (rect.left - pRect.left + 20) + 'px';
+            p.style.top  = (rect.top  - pRect.top  + 40) + 'px';
+            const ang = (i / SIMBOLOS_EXPLOSION.length) * Math.PI * 2;
+            p.style.setProperty('--dx', Math.cos(ang) * 55 + 'px');
+            p.style.setProperty('--dy', Math.sin(ang) * 55 + 'px');
+            pista.appendChild(p);
+            setTimeout(() => p.remove(), 600);
+        });
+    }
+
+    function terminarJuego() {
+        juegoActivo = false;
+        jugadorEl.classList.add('crash');
+        spawnParticulas();
+        setTimeout(() => {
+            pantallaInicio.style.display = 'flex';
+            pantallaInicio.innerHTML = `
+                <h1>CRASH!</h1>
+                <p>puntuación final</p>
+                <p style="font-size:36px; color:#f0e6ff; letter-spacing:6px;">${puntuacion}</p>
+                <button onclick="comenzarJuego()">[ REINICIAR ]</button>`;
+            enemigos.forEach(e => e.remove());
+            lineas.forEach(l => l.remove());
+            enemigos = [];
+            lineas   = [];
+        }, 500);
+    }
+
+    /* ---- bucle principal ---- */
+    function bucleJuego() {
+        if (!juegoActivo) return;
+
+        if ((teclas['ArrowLeft']  || teclas['a'] || teclas['A']) && posX > 10)  posX -= CONFIG.movJugador;
+        if ((teclas['ArrowRight'] || teclas['d'] || teclas['D']) && posX < 340) posX += CONFIG.movJugador;
+        jugadorEl.style.left = posX + 'px';
+
+        lineas.forEach(l => {
+            l.y += velocidad;
+            if (l.y >= 600) l.y = -60;
+            l.style.top = l.y + 'px';
+        });
+
+        enemigos.forEach((en, i) => {
+            en.y += velocidad;
+            en.style.top = en.y + 'px';
+            if (detectarColision(jugadorEl, en)) { terminarJuego(); return; }
+            if (en.y > 620) {
+                en.remove();
+                enemigos.splice(i, 1);
+                puntuacion++;
+                txtPuntuacion.textContent = 'puntos: ' + puntuacion;
+                if (puntuacion % 5 === 0) velocidad += CONFIG.incrementoVel;
+            }
+        });
+
+        if (enemigos.length < CONFIG.maxEnemigos) {
+            if (enemigos.length === 0 || enemigos[enemigos.length - 1].y > CONFIG.espacioMinimo) {
+                crearEnemigo();
+            }
+        }
+
+        requestAnimationFrame(bucleJuego);
+    }
+
+    function comenzarJuego() {
+        pantallaInicio.style.display = 'none';
+        juegoActivo  = true;
+        puntuacion   = 0;
+        velocidad    = CONFIG.velocidadInicial;
+        posX         = 175;
+        teclas       = {};
+        enemigos     = [];
+        lineas       = [];
+        jugadorEl.classList.remove('crash');
+        txtPuntuacion.textContent = 'puntos: 0';
+        dibujarCarroJugador();
+        crearLineas();
+        requestAnimationFrame(bucleJuego);
+    }
+
+</script>
+</body>
+</html>
